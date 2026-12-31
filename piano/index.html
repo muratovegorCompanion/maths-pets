@@ -36,8 +36,8 @@ h1,h2,p{margin:0}[hidden]{display:none!important}
 .stars{color:#d9cfb8;font-size:22px;line-height:1.2;letter-spacing:2px}.stars u{text-decoration:none;color:#f09a00}
 </style>
 <header id="hero">
-<h1>Leia’s Piano</h1><p id="hm" aria-live="polite">Turn on your piano, then pick a song!</p>
-<button class="btn go" id="real" aria-pressed="false">Use my real piano</button>
+<h1>Leia’s Piano</h1><p id="hm" aria-live="polite">Put the tablet next to your piano and pick a song!</p>
+<button class="btn go" id="real" aria-pressed="false">Listen to my piano</button>
 <svg viewBox="0 0 620 250" role="img" aria-label="A gecko peeking over a piano">
 <g fill="none" stroke="#0c363c" stroke-width="0">
 <g fill="#f23d6d"><ellipse cx="82" cy="110" rx="17" ry="13" transform="rotate(-20 82 110)"/><path d="M93 106V44l34-9v14l-27 7v50z"/></g>
@@ -104,6 +104,15 @@ h1,h2,p{margin:0}[hidden]{display:none!important}
 <div id="keys"></div>
 <div id="win" hidden><div><svg><use href="#gecko"/></svg><h2 id="wt"></h2><p class="stars" id="ws"></p><p id="wp"></p><button class="btn go" id="nextS">Next song</button><button class="btn" id="again">Play again</button><button class="btn" id="toHome">All songs</button></div></div>
 </main>
+
+<div id="chk" hidden><style>
+#chk{position:fixed;inset:0;background:#0b4f55e6;display:grid;place-items:center;padding:16px;z-index:6}
+#chk>div{background:var(--mango);border-radius:32px;padding:20px 24px 26px;text-align:center;width:min(100%,460px)}
+#chk svg{width:190px;height:160px}#chk h2{font-size:30px;font-weight:900;line-height:1.15}#chk p{font-size:19px;margin-top:6px}
+#lev{height:22px;border-radius:11px;background:var(--milk);margin-top:16px;overflow:hidden}#lev i{display:block;height:100%;width:var(--v,0%);background:#1f7d2c}
+#chk .btn{width:100%;margin-top:12px}
+</style><div role="dialog" aria-labelledby="ch"><svg aria-hidden="true"><use href="#gecko"/></svg><h2 id="ch" aria-live="polite"></h2><p id="cp"></p><div id="lev"><i></i></div>
+<button class="btn go" id="retry">Turn on the microphone</button><button class="btn" id="scr">No piano here. Play on the screen</button><button class="btn" id="cx">Back to songs</button></div></div>
 
 <script>
 {
@@ -175,13 +184,18 @@ const cx=m=>{const i=W.indexOf(m);return i>=0?(i+.5)/8:(W.indexOf(m-1)+1)/8};
 function drawKeys(){$('keys').innerHTML=W.map(m=>`<button class="w" data-n="${m}" style="--c:${COL[m%12]}">${nm(m)}</button>`).join('')+B.map(m=>`<button class="b" data-n="${m}" aria-label="${nm(m)}" style="--c:${COL[m%12]};left:${cx(m)*100-3.8}%">${m===70?nm(m):''}</button>`).join('')}
 const keyEl=m=>$('keys').querySelector(`[data-n="${m}"]`);
 function flash(m,ms=220){const k=keyEl(m);if(!k)return;k.classList.add('down');clearTimeout(k._t);k._t=setTimeout(()=>k.classList.remove('down'),ms)}
-$('keys').onpointerdown=e=>{const k=e.target.closest('[data-n]');if(k){e.preventDefault();press(+k.dataset.n)}};
-$('keys').onclick=e=>{if(e.detail===0){const k=e.target.closest('[data-n]');if(k)press(+k.dataset.n)}};
-addEventListener('keydown',e=>{if($('game').hidden||!$('win').hidden||e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;const m=CODE[e.code];if(m)press(m)});
+// the keys on the tablet are only a picture that shows where to play
+const touch=m=>{if(screenOnly)press(m);else if(run&&mode!=='demo')say('Play it on your piano!',1500,'tip')};
+$('keys').onpointerdown=e=>{const k=e.target.closest('[data-n]');if(k){e.preventDefault();touch(+k.dataset.n)}};
+$('keys').onclick=e=>{if(e.detail===0){const k=e.target.closest('[data-n]');if(k)touch(+k.dataset.n)}};
+addEventListener('keydown',e=>{if($('game').hidden||!$('win').hidden||e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;const m=CODE[e.code];if(m)touch(m)});
 
 // game
-let si=0,song,notes=[],step=1,isNew=new Set(),autoT,mode='learn',idx=0,t=0,run=false,last=0,bad=0,hits=0,res=[],pops=[],endT=0;
-function open_(i){si=i;song=SONGS[i];$('home').hidden=true;$('win').hidden=true;$('game').hidden=false;$('name').textContent=song.name;scrollTo(0,0);
+let winAt=0,si=0,song,notes=[],step=1,isNew=new Set(),autoT,mode='learn',idx=0,t=0,run=false,last=0,bad=0,hits=0,res=[],pops=[],endT=0;
+// the piano is the controller: a song starts only when the tablet really hears the piano
+let checked=false,screenOnly=false,pend=null,hearT;
+function open_(i){if(!screenOnly&&(!mic||!checked)){setup(i);return}begin(i)}
+function begin(i){si=i;song=SONGS[i];$('home').hidden=true;$('win').hidden=true;$('game').hidden=false;$('name').textContent=song.name;scrollTo(0,0);
  const l=learned(song);if(l<5)lesson(l+1);else start(mode==='play'?'play':'learn')}
 
 // lesson: 5 steps made from the notes of this very song
@@ -208,7 +222,7 @@ function start(m,list){mode=m;notes=list||song.notes;idx=0;bad=hits=0;res=[];pop
  $('game').classList.toggle('lesson',m==='lesson');
  W.forEach(k=>{const f=finger(k);f?keyEl(k).setAttribute('data-f',f):keyEl(k).removeAttribute('data-f')});
  document.querySelectorAll('#modes button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===m));
- say({lesson:'',demo:'Listen and watch the keys',learn:'Press the glowing key. I will wait for you!',play:'Catch each note when it touches the line!'}[m]);
+ say({lesson:'',demo:'Listen and watch the keys',learn:'Play the glowing key on your piano. I will wait!',play:'Catch each note when it touches the line!'}[m]);
  mark();if(!run){run=true;last=performance.now();requestAnimationFrame(loop)}}
 function stop(){run=false;clearTimeout(autoT);clearTimeout(glowT)}
 let sayT;let glowT;function say(s,ms,k=''){if(!s&&mode==='lesson'){s=tip();k='tip'}$('say').textContent=s;$('say').className=k;clearTimeout(sayT);if(ms)sayT=setTimeout(()=>say(''),ms)}
@@ -242,7 +256,7 @@ function finish(){run=false;$('again').textContent='Play again';if(mode==='lesso
  const N=notes.length,r=mode==='play'?(hits-bad*.3)/N:1-bad/N,s=r>.85?3:r>.55?2:1;
  store.stars[song.id]=Math.max(store.stars[song.id]||0,s);save();
  $('wt').textContent=['','Well done!','Great job!','Bravo!'][s];$('ws').innerHTML=starH(s);$('wp').textContent=mode==='play'?`You caught ${hits} of ${N} notes`:'You played the whole song!';
- $('win').hidden=false;$('nextS').focus();if(!mic)[60,64,67,72].forEach((m,i)=>setTimeout(()=>sound(m),i*110))}
+ winAt=performance.now();if(mic)$('wp').textContent+=` Play ${nm(67)} for the next song, or ${nm(60)} to play again.`;$('win').hidden=false;$('nextS').focus();if(!mic)[60,64,67,72].forEach((m,i)=>setTimeout(()=>sound(m),i*110))}
 
 const cv=$('cv'),g=cv.getContext('2d');let cw=0,ch=0;
 const roC=new ResizeObserver(()=>{const d=devicePixelRatio||1;cw=cv.clientWidth;ch=cv.clientHeight;cv.width=cw*d;cv.height=ch*d;g.setTransform(d,0,0,d,0,0);if(song)staff()});roC.observe(cv);const roS=new ResizeObserver(()=>song&&staff());roS.observe($('staff'));
@@ -275,36 +289,61 @@ function staff(){const s=$('staff'),w=s.clientWidth||600,H=s.clientHeight||100,L
 // microphone: hears a real piano
 async function micOn(){audio();
  try{const st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
-  const an=ac.createAnalyser();an.fftSize=2048;const src=ac.createMediaStreamSource(st);src.connect(an);mic={st,src,an,buf:new Float32Array(2048),armed:true,pc:-1,c:-1,t0:0};
-  micUi();if(!$('game').hidden){if(mode==='demo')start('learn');if(mode!=='lesson')say('Play your real piano. I am listening!',3500)}$('hm').textContent='I am listening! Pick a song.';awake();listen()}
- catch(e){const x=e.name==='NotFoundError'?'I cannot find a microphone on this device.':'I cannot hear yet. Allow the microphone in the browser settings, then tap again.';$('hm').textContent=x;if(!$('game').hidden)say(x,7000)}}
-let wake;async function awake(){try{wake=await navigator.wakeLock?.request('screen')}catch{}} // keep the tablet screen on while listening
-function micUi(){const on=!!mic;for(const i of ['mic','real'])$(i).setAttribute('aria-pressed',on);$('mic').textContent=on?'Hearing piano':'Microphone';$('real').textContent=on?'Listening. Tap to stop':'Use my real piano'}
-function micOff(){if(!mic)return;mic.st.getTracks().forEach(x=>x.stop());mic.src.disconnect();mic=null;wake?.release?.().catch(()=>{});wake=null;micUi();$('hm').textContent='Turn on your piano, then pick a song!'}
+  micOff();const an=ac.createAnalyser();an.fftSize=2048;const src=ac.createMediaStreamSource(st);src.connect(an);
+  mic={st,src,an,buf:new Float32Array(2048),armed:true,pc:-1,c:-1,t0:0,nf:.002,h:[]};st.getTracks()[0].onended=()=>{micOff();lost()};
+  screenOnly=false;want=true;micUi();awake();listen();return''}
+ catch(e){return e.name==='NotFoundError'?'I cannot find a microphone on this tablet.':'Please allow the microphone. If you said no before, turn it on in the browser settings for this page.'}}
+let wake,want=false;async function awake(){try{wake=await navigator.wakeLock?.request('screen')}catch{}} // keep the tablet screen on while listening
+function micUi(){const on=!!mic;for(const i of ['mic','real'])$(i).setAttribute('aria-pressed',on);$('mic').textContent=on?'Listening':'Microphone off';$('real').textContent=on?'Listening. Tap to stop':'Listen to my piano';
+ $('hm').textContent=on?'I am listening! Pick a song.':'Put the tablet next to your piano and pick a song!'}
+function micOff(){if(!mic)return;mic.st.getTracks().forEach(x=>{x.onended=null;x.stop()});mic.src.disconnect();mic=null;wake?.release?.().catch(()=>{});wake=null;micUi()}
+function lost(){if(want&&!screenOnly&&!$('game').hidden)setup(null,true)}
+let resume=false;
+async function setup(i,back){pend=i;resume=!!back;checked=false;$('chk').hidden=false;for(const b of ['retry','scr'])$(b).hidden=true;$('lev').hidden=true;
+ $('ch').textContent='Turning on my ears...';$('cp').textContent='Tap Allow if the tablet asks.';
+ const err=mic?'':await micOn();if($('chk').hidden)return;
+ if(err){$('ch').textContent='I cannot hear the piano yet';$('cp').textContent=err;$('retry').hidden=$('scr').hidden=false;return}
+ $('lev').hidden=false;$('ch').textContent='Play any key on your piano';$('cp').textContent='I want to check that I hear you.';
+ clearTimeout(hearT);hearT=setTimeout(()=>{if(!checked)$('cp').textContent='I hear nothing yet. Move the tablet closer to the piano or play louder.'},9000)}
+function heard(c){if(checked)return;checked=true;clearTimeout(hearT);$('ch').textContent='I hear you! That was '+nm(60+c);$('cp').textContent=pend===null&&!resume?'Now pick a song.':'Let us play!';
+ setTimeout(()=>{if($('chk').hidden)return;$('chk').hidden=true;if(pend!==null)begin(pend)},1500)}
+$('retry').onclick=()=>setup(pend,resume);
+$('scr').onclick=()=>{screenOnly=true;$('chk').hidden=true;if(pend!==null)begin(pend)};
+$('cx').onclick=()=>{clearTimeout(hearT);$('chk').hidden=true;home()};
 function pitch(b,sr){const L=1024,lo=Math.floor(sr/1200),hi=Math.min(1000,Math.ceil(sr/110)),r=[];let best=0;
  for(let k=lo;k<=hi;k++){let s=0,p=0;for(let i=0;i<L;i++){const x=b[i],y=b[i+k];s+=x*y;p+=x*x+y*y}r[k]=p?2*s/p:0;if(r[k]>best)best=r[k]}
  if(best<.85)return 0;let k=lo;while(k<hi&&r[k]>.5)k++;
  for(k=Math.max(k,lo+1);k<hi;k++)if(r[k]>best*.93&&r[k]>=r[k-1]&&r[k]>=r[k+1]){const d=r[k-1]-2*r[k]+r[k+1];return sr/(k+(d?(r[k-1]-r[k+1])/(2*d):0))}
  return 0}
-function listen(){const q=mic;if(!q)return;q.an.getFloatTimeDomainData(q.buf);let e=0;for(let i=1024;i<2048;i++)e+=q.buf[i]**2;e=Math.sqrt(e/1024);
+function listen(){const q=mic;if(!q)return;if(ac.state!=='running')ac.resume().catch(()=>{});
+ q.an.getFloatTimeDomainData(q.buf);let e=0;for(let i=1024;i<2048;i++)e+=q.buf[i]**2;e=Math.sqrt(e/1024);
+ // the quiet level of the room sets how loud a key must be
+ q.nf+=(e-q.nf)*(e<q.nf?.1:.0004);const min=Math.max(.003,Math.min(.02,q.nf*3)),T=performance.now();
  // a fresh key press = the sound jumps up compared with the quietest moment just before it
- const T=performance.now();q.h=(q.h||[]).filter(x=>T-x[0]<130);
- if(e>.008&&T-(q.fire||0)>200&&q.h.length&&e>1.5*Math.min(...q.h.map(x=>x[1]))&&!q.armed){q.armed=true;q.at=T}q.h.push([T,e]);
- $('mic').style.setProperty('--v',Math.min(100,e*700)+'%');
- // right notes answer fast; wrong ones need a fresh, steady sound, so the ringing of the last note is not a mistake
- if(e>.008){const f=pitch(q.buf,ac.sampleRate),now=performance.now();if(f){const c=((Math.round(69+12*Math.log2(f/440))%12)+12)%12,n=notes[idx];
-  if(c!==q.c){q.c=c;q.t0=now}
-  const right=n&&n.m%12===c,held=now-(right&&c!==q.pc?q.t0:Math.max(q.t0,q.at||0)); // same key again: ignore the tail of its last sound
-  if(run&&mode!=='demo'&&(right?(q.armed||c!==q.pc)&&held>(c===q.pc?75:50):q.armed&&held>(c===q.pc?260:140))){q.armed=false;q.pc=c;q.fire=now;q.h=[];press(60+c,true)}}else q.c=-1}
+ q.h=q.h.filter(x=>T-x[0]<130);
+ if(e>min&&T-(q.fire||0)>200&&q.h.length&&e>1.5*Math.min(...q.h.map(x=>x[1]))&&!q.armed){q.armed=true;q.at=T}q.h.push([T,e]);
+ const v=Math.min(100,Math.max(0,Math.log(e/min+1e-9)*32+8))+'%';$('mic').style.setProperty('--v',v);$('lev').style.setProperty('--v',v);
+ if(e>min){const f=pitch(q.buf,ac.sampleRate);if(f)tone(q,69+12*Math.log2(f/440),T);else q.c=-1}
  else{q.c=q.pc=-1;q.armed=true}
  requestAnimationFrame(listen)}
-$('mic').onclick=$('real').onclick=()=>mic?micOff():micOn();
+// right notes answer fast; wrong ones need a fresh and steady sound, so talking or ringing is not a mistake
+function tone(q,p,now){const c=((Math.round(p)%12)+12)%12;
+ if(c!==q.c||Math.abs(p%12-q.p%12)>.3&&Math.abs(p%12-q.p%12)<11.7){q.c=c;q.p=p;q.t0=now}
+ const check=!$('chk').hidden,won=!$('win').hidden,playing=run&&mode!=='demo'&&!check&&!won,n=notes[idx],right=playing&&n&&n.m%12===c,
+  held=now-(right&&c!==q.pc?q.t0:Math.max(q.t0,q.at||0)); // same key again: ignore the tail of its last sound
+ if(!(right?(q.armed||c!==q.pc)&&held>(c===q.pc?75:50):q.armed&&held>(c===q.pc?260:140)))return;
+ if(check){if(!$('lev').hidden)heard(c)}
+ else if(won){if(mode==='lesson'||now-winAt<1200)return;if(c===7)nextOne();else if(c===0)start(mode);else return}
+ else if(playing)press(60+c,true);
+ else return;
+ q.armed=false;q.pc=c;q.fire=now;q.h=[]}
+$('mic').onclick=()=>{if(!mic)setup(null,true)};$('real').onclick=()=>{if(mic){want=false;micOff()}else setup(null)};
 $('back').onclick=$('toHome').onclick=home;
 $('again').onclick=()=>mode==='lesson'?lesson(step):start(mode);$('nextS').onclick=nextOne;
 $('modes').onclick=e=>{const b=e.target.closest('[data-m]');if(b){audio();b.dataset.m==='lesson'?lesson(1):start(b.dataset.m)}};
 const lab=()=>$('abc').textContent=store.en?'Do Re Mi':'C D E';
 $('abc').onclick=()=>{store.en=!store.en;save();lab();drawKeys();W.forEach(k=>finger(k)&&keyEl(k).setAttribute('data-f',finger(k)));mark();if(mode==='lesson'&&run)say('')};
-document.addEventListener('visibilitychange',()=>{if(document.hidden)micOff()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)micOff();else if(want&&!screenOnly&&!mic){if($('game').hidden)micOn();else if($('chk').hidden)setup(null,true)}});
 lab();drawKeys();home();
 }
 </script></body></html>
