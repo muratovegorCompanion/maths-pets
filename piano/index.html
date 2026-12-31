@@ -105,6 +105,15 @@ h1,h2,p{margin:0}[hidden]{display:none!important}
 <div id="win" hidden><div><svg><use href="#gecko"/></svg><h2 id="wt"></h2><p class="stars" id="ws"></p><p id="wp"></p><button class="btn go" id="nextS">Next song</button><button class="btn" id="again">Play again</button><button class="btn" id="toHome">All songs</button></div></div>
 </main>
 
+<div id="plan" hidden><style>
+#plan{position:fixed;inset:0;background:#0b4f55e6;display:grid;place-items:center;padding:12px;z-index:4;overflow:auto}
+#plan>div{background:var(--mango);border-radius:32px;padding:20px 22px 24px;width:min(100%,520px);text-align:center}
+#plan h2{font-size:clamp(25px,6vw,32px);font-weight:900;line-height:1.1}#plan p{font-size:19px;margin-top:6px}
+#plan ol{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:7px;text-align:left}
+#plan li{display:flex;align-items:center;gap:12px;background:var(--milk);border-radius:18px;padding:7px 12px;font-size:18px}
+#plan li b{flex:none;width:34px;height:34px;border-radius:50%;background:#e2d8c2;display:grid;place-items:center;font-weight:900}
+#plan li.y b{background:#1f7d2c;color:#fff}#plan li.n{outline:4px solid var(--pink)}#plan .btn{width:100%;margin-top:10px}
+</style><div role="dialog" aria-labelledby="pt"><h2 id="pt"></h2><p id="pp" aria-live="polite"></p><ol id="pl"></ol><button class="btn go" id="pgo"></button><button class="btn" id="pre"></button><button class="btn" id="px">All songs</button></div></div>
 <div id="chk" hidden><style>
 #chk{position:fixed;inset:0;background:#0b4f55e6;display:grid;place-items:center;padding:16px;z-index:6}
 #chk>div{background:var(--mango);border-radius:32px;padding:20px 24px 26px;text-align:center;width:min(100%,460px)}
@@ -159,7 +168,7 @@ function find(q){const all=clean(q),w=all.filter((x,i)=>!FILL.has(x)||all.length
 
 let store={stars:{},en:true,les:{}};try{store={...store,...JSON.parse(localStorage.getItem('piano1')||'{}')}}catch{}
 const save=()=>{try{localStorage.setItem('piano1',JSON.stringify(store))}catch{}};
-const nm=m=>(store.en?EN:RU)[m%12],learned=s=>store.stars[s.id]?5:store.les[s.id]||0,starH=n=>[1,2,3].map(i=>i<=n?'<u>★</u>':'★').join('');
+const nm=m=>(store.en?EN:RU)[m%12],learned=s=>store.les[s.id]||0,starH=n=>[1,2,3].map(i=>i<=n?'<u>★</u>':'★').join('');
 
 // sound
 let ac,mic=null;
@@ -170,7 +179,7 @@ function sound(m,d=1.4){const a=audio(),t=a.currentTime,f=440*2**((m-69)/12),g=a
 
 // home
 $('hk').innerHTML=[...Array(14)].map((_,i)=>`<rect x="${i*44.3+1}" y="190" width="42" height="70" rx="5" fill="#fffaf0"/>`).join('')+[...Array(14)].map((_,i)=>[2,6].includes(i%7)?'':`<rect x="${i*44.3+31}" y="190" width="27" height="38" rx="4" fill="#0c363c"/>`).join('');
-function home(){stop();$('game').hidden=true;$('win').hidden=true;$('home').hidden=false;
+function home(){stop();$('plan').hidden=true;$('game').hidden=true;$('win').hidden=true;$('home').hidden=false;
 list()}
 function list(){const f=find($('q').value);$('none').hidden=f.length>0;$('clear').hidden=!$('q').value;
  $('songs').innerHTML=f.map(i=>{const s=SONGS[i];return `<button class="song" data-i="${i}"><i style="background:${COL[[0,2,4,5,7,9,10][i%7]]}"><svg width="26" height="30" viewBox="0 0 26 30" fill="#fff"><ellipse cx="8" cy="24" rx="7.5" ry="5.5"/><path d="M12 24V1h3c1 8 10 8 8 18-2-6-5-7-8-7v12z"/></svg></i><span><b>${s.name}</b>${s.lvl}<span class="pips" aria-label="Lesson ${learned(s)} of 5">${[1,2,3,4,5].map(k=>`<u class="${k<=learned(s)?'y':''}"></u>`).join('')}</span><span class="stars" style="display:block">${starH(store.stars[s.id]||0)}</span></span></button>`}).join('')}
@@ -196,7 +205,24 @@ let winAt=0,si=0,song,notes=[],step=1,isNew=new Set(),autoT,mode='learn',idx=0,t
 let checked=false,screenOnly=false,pend=null,hearT;
 function open_(i){if(!screenOnly&&(!mic||!checked)){setup(i);return}begin(i)}
 function begin(i){si=i;song=SONGS[i];$('home').hidden=true;$('win').hidden=true;$('game').hidden=false;$('name').textContent=song.name;scrollTo(0,0);
- const l=learned(song);if(l<5)lesson(l+1);else start(mode==='play'?'play':'learn')}
+ showPlan()}
+
+// before every song: the lesson plan. A new song always starts with the lesson
+let planAt=0;
+function showPlan(){stop();notes=[];idx=0;staff();const l=learned(song),fin=l>=5,D=kinds(song),list=k=>{const c=[0,1,2,D.length<=4?3:4][k];return D.slice(0,c).map(nm).join(', ')};
+ $('game').classList.add('lesson');$('path').innerHTML='';$('say').textContent='';
+ $('pt').textContent=fin?song.name:'First we learn, then we play!';
+ $('pl').innerHTML=['One note: '+list(1),'Two notes: '+list(2),'More notes: '+list(3),'All the notes of the song','Read the notes yourself'].map((x,i)=>`<li class="${i<l?'y':i===l?'n':''}"><b>${i<l?'✓':i+1}</b>${x}</li>`).join('')+`<li class="${fin?'n':''}"><b>★</b>Play the song: ${song.name}</li>`;
+ $('pgo').textContent=fin?'Play the song':l?'Go on with step '+(l+1):'Start the lesson';$('pre').textContent='Lesson again';$('pre').hidden=!l;
+ $('pp').textContent=mic?(fin?`Play ${nm(67)} on your piano for the song, or ${nm(60)} for the lesson.`:'Play any key on your piano to start.'):'';
+ planAt=performance.now();$('plan').hidden=false}
+function goPlan(again){$('plan').hidden=true;const l=learned(song);again?lesson(1):l<5?lesson(l+1):start('learn')}
+$('pgo').onclick=()=>{audio();goPlan(false)};$('pre').onclick=()=>{audio();goPlan(true)};$('px').onclick=home;
+
+// a new note: the tablet shows it and plays it first, then it is the child's turn
+let teaching=null,taught=new Set(),hush=0,teachT=[];
+function teach(m,wait){taught.add(m);hush=performance.now()+wait+2300;teachT=[setTimeout(()=>{teaching=m;say('');sound(m);flash(m,900)},wait),setTimeout(()=>{teaching=null;hush=0;if(mic){mic.armed=false;mic.pc=-1;mic.fire=performance.now()}say('');glow()},wait+2300)]}
+
 
 // lesson: 5 steps made from the notes of this very song
 // 1 = one note, 2 = two notes, 3 = three or four, 4 = all of them, 5 = the start of the song without names
@@ -212,22 +238,23 @@ function build(s,k){const D=kinds(s),cnt=[0,1,2,D.length<=4?3:4,D.length].map(x=
 // finger numbers only when the whole song fits under five fingers (C to G), right hand
 const fingers=s=>s.notes.every(n=>[60,62,64,65,67].includes(n.m));
 const finger=m=>fingers(song)?[60,62,64,65,67].indexOf(m)+1:0;
-function lesson(k){step=k;const b=build(song,k);isNew=new Set(b.fresh);start('lesson',b.notes);
+function lesson(k){step=k;const b=build(song,k);isNew=new Set(b.fresh);taught=new Set();start('lesson',b.notes);
  $('path').innerHTML=[1,2,3,4,5].map(i=>`<button data-k="${i}" class="${i===k?'now':i<=learned(song)?'done':''}" ${i>learned(song)+1?'disabled':''} aria-label="Step ${i}">${i}</button>`).join('')+`<button class="song_" data-k="6" ${learned(song)<5?'disabled':''}>Song</button>`}
 $('path').onclick=e=>{const b=e.target.closest('[data-k]');if(b){audio();+b.dataset.k===6?start('learn'):lesson(+b.dataset.k)}};
 function tip(){const n=notes[idx];if(!n)return'';const f=finger(n.m),w=f?` with finger ${f}`:'';
- if(isNew.has(n.m)&&notes.findIndex(x=>x.m===n.m)>=idx-1)return`New note: ${nm(n.m)}. It sits ${PLACE[STEP[n.m]]}`+(n.m===70||n.m===66?'. Black key!':'')+(f?`. Finger ${f}`:'');
+ if(teaching!==null)return`Look and listen! This is ${nm(teaching)}. It sits ${PLACE[STEP[teaching]]}`+(teaching===70||teaching===66?'. It is a black key!':'');
+ if(isNew.has(n.m)&&notes.findIndex(x=>x.m===n.m)===idx)return`Your turn! Play ${nm(n.m)}${w}`;
  return step===5?'Read the note. Which key is it?':`Play ${nm(n.m)}${w}`}
-function start(m,list){mode=m;notes=list||song.notes;idx=0;bad=hits=0;res=[];pops=[];endT=0;t=m==='learn'||m==='lesson'?-2:-4;$('win').hidden=true;clearTimeout(autoT);
+function start(m,list){mode=m;notes=list||song.notes;idx=0;bad=hits=0;res=[];pops=[];endT=0;t=m==='learn'||m==='lesson'?-2:-4;$('win').hidden=true;clearTimeout(autoT);teachT.forEach(clearTimeout);teaching=null;hush=0;
  $('game').classList.toggle('lesson',m==='lesson');
  W.forEach(k=>{const f=finger(k);f?keyEl(k).setAttribute('data-f',f):keyEl(k).removeAttribute('data-f')});
  document.querySelectorAll('#modes button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===m));
  say({lesson:'',demo:'Listen and watch the keys',learn:'Play the glowing key on your piano. I will wait!',play:'Catch each note when it touches the line!'}[m]);
  mark();if(!run){run=true;last=performance.now();requestAnimationFrame(loop)}}
-function stop(){run=false;clearTimeout(autoT);clearTimeout(glowT)}
+function stop(){run=false;teachT.forEach(clearTimeout);teaching=null;hush=0;clearTimeout(autoT);clearTimeout(glowT)}
 let sayT;let glowT;function say(s,ms,k=''){if(!s&&mode==='lesson'){s=tip();k='tip'}$('say').textContent=s;$('say').className=k;clearTimeout(sayT);if(ms)sayT=setTimeout(()=>say(''),ms)}
 function mark(){document.querySelectorAll('.next').forEach(k=>k.classList.remove('next'));clearTimeout(glowT);const n=notes[idx];
- if(n&&mode==='learn')glow();if(n&&mode==='lesson')step<5?glow():glowT=setTimeout(glow,4000);staff()}
+ if(n&&mode==='learn')glow();if(n&&mode==='lesson'){if(isNew.has(n.m)&&!taught.has(n.m))teach(n.m,idx?1100:500);else if(hush<performance.now())step<5?glow():glowT=setTimeout(glow,4000)}staff()}
 function glow(){const n=notes[idx];if(n)keyEl(n.m)?.classList.add('next')}
 function good(n){pops.push({m:n.m,a:performance.now()});res[idx]=1;idx++;hits++;say('✓ Right! '+nm(n.m),1200,'ok');mark();if(idx>=notes.length)endT=performance.now()+900}
 function press(m,fromMic){
@@ -235,7 +262,7 @@ function press(m,fromMic){
  const n=notes[idx];
  if(fromMic&&n&&n.m%12===m%12)m=n.m;
  flash(m);if(!mic)sound(m);
- if(mode==='demo'||!n||endT)return;
+ if(mode==='demo'||!n||endT||performance.now()<hush)return;
  const near=mode!=='play'||Math.abs(n.t-t)<.6;
  if(n.m===m&&near)good(n);
  else if(near){bad++;if(mode==='lesson')glow();say('✗ Wrong! You played '+nm(m)+'. Find '+nm(n.m),2500,'no')}}
@@ -306,7 +333,7 @@ async function setup(i,back){pend=i;resume=!!back;checked=false;$('chk').hidden=
  $('lev').hidden=false;$('ch').textContent='Play any key on your piano';$('cp').textContent='I want to check that I hear you.';
  clearTimeout(hearT);hearT=setTimeout(()=>{if(!checked)$('cp').textContent='I hear nothing yet. Move the tablet closer to the piano or play louder.'},9000)}
 function heard(c){if(checked)return;checked=true;clearTimeout(hearT);$('ch').textContent='I hear you! That was '+nm(60+c);$('cp').textContent=pend===null&&!resume?'Now pick a song.':'Let us play!';
- setTimeout(()=>{if($('chk').hidden)return;$('chk').hidden=true;if(pend!==null)begin(pend)},1500)}
+ setTimeout(()=>{if($('chk').hidden)return;$('chk').hidden=true;if(pend!==null)begin(pend);else if(!$('plan').hidden)showPlan()},1500)}
 $('retry').onclick=()=>setup(pend,resume);
 $('scr').onclick=()=>{screenOnly=true;$('chk').hidden=true;if(pend!==null)begin(pend)};
 $('cx').onclick=()=>{clearTimeout(hearT);$('chk').hidden=true;home()};
@@ -329,10 +356,11 @@ function listen(){const q=mic;if(!q)return;if(ac.state!=='running')ac.resume().c
 // right notes answer fast; wrong ones need a fresh and steady sound, so talking or ringing is not a mistake
 function tone(q,p,now){const c=((Math.round(p)%12)+12)%12;
  if(c!==q.c||Math.abs(p%12-q.p%12)>.3&&Math.abs(p%12-q.p%12)<11.7){q.c=c;q.p=p;q.t0=now}
- const check=!$('chk').hidden,won=!$('win').hidden,playing=run&&mode!=='demo'&&!check&&!won,n=notes[idx],right=playing&&n&&n.m%12===c,
+ const check=!$('chk').hidden,won=!$('win').hidden,plan=!$('plan').hidden,playing=run&&mode!=='demo'&&!check&&!won&&!plan&&now>hush,n=notes[idx],right=playing&&n&&n.m%12===c,
   held=now-(right&&c!==q.pc?q.t0:Math.max(q.t0,q.at||0)); // same key again: ignore the tail of its last sound
  if(!(right?(q.armed||c!==q.pc)&&held>(c===q.pc?75:50):q.armed&&held>(c===q.pc?260:140)))return;
  if(check){if(!$('lev').hidden)heard(c)}
+ else if(plan){if(now-planAt<900)return;if(learned(song)<5||c===7)goPlan(false);else if(c===0)goPlan(true);else return}
  else if(won){if(mode==='lesson'||now-winAt<1200)return;if(c===7)nextOne();else if(c===0)start(mode);else return}
  else if(playing)press(60+c,true);
  else return;
